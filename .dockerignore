@@ -162,6 +162,9 @@ test-results/
 .turbo
 */.turbo
 
+# Trigger.dev local worker state
+**/.trigger/
+
 # Build artifacts and caches
 */dist/
 **/dist/
