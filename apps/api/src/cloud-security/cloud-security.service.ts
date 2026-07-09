@@ -65,6 +65,21 @@ export class ConnectionNotFoundError extends Error {
   }
 }
 
+const hasStringCredential = (
+  credentials: Record<string, unknown> | null | undefined,
+  key: string,
+): boolean =>
+  typeof credentials?.[key] === 'string' &&
+  (credentials[key] as string).trim().length > 0;
+
+const hasAzureServicePrincipalCredentials = (
+  credentials: Record<string, unknown> | null | undefined,
+): boolean =>
+  hasStringCredential(credentials, 'tenantId') &&
+  hasStringCredential(credentials, 'clientId') &&
+  hasStringCredential(credentials, 'clientSecret') &&
+  hasStringCredential(credentials, 'subscriptionId');
+
 @Injectable()
 export class CloudSecurityService {
   private readonly logger = new Logger(CloudSecurityService.name);
@@ -116,8 +131,16 @@ export class CloudSecurityService {
     try {
       const manifest = getManifest(providerSlug);
       const isOAuth = manifest?.auth?.type === 'oauth2';
+      const storedCredentials =
+        await this.credentialVaultService.getDecryptedCredentials(connectionId);
 
-      if (isOAuth && manifest.auth.type === 'oauth2') {
+      if (
+        providerSlug === 'azure' &&
+        storedCredentials &&
+        hasAzureServicePrincipalCredentials(storedCredentials)
+      ) {
+        credentials = storedCredentials;
+      } else if (isOAuth && manifest.auth.type === 'oauth2') {
         const oauthConfig = manifest.auth.config;
 
         // Get OAuth app credentials (decrypted)
@@ -149,10 +172,12 @@ export class CloudSecurityService {
           });
 
         if (!accessToken) {
-          const refreshedConnection = await db.integrationConnection.findUnique({
-            where: { id: connectionId },
-            select: { errorMessage: true },
-          });
+          const refreshedConnection = await db.integrationConnection.findUnique(
+            {
+              where: { id: connectionId },
+              select: { errorMessage: true },
+            },
+          );
 
           return {
             success: false,
@@ -166,18 +191,13 @@ export class CloudSecurityService {
         }
 
         // Get full credentials and update with fresh access token
-        const decrypted =
-          await this.credentialVaultService.getDecryptedCredentials(
-            connectionId,
-          );
-        credentials = { ...decrypted, access_token: accessToken };
+        credentials = {
+          ...(storedCredentials ?? {}),
+          access_token: accessToken,
+        };
       } else {
         // Non-OAuth (custom auth like AWS IAM Role)
-        const decrypted =
-          await this.credentialVaultService.getDecryptedCredentials(
-            connectionId,
-          );
-        if (!decrypted) {
+        if (!storedCredentials) {
           return {
             success: false,
             provider: providerSlug,
@@ -186,7 +206,7 @@ export class CloudSecurityService {
             error: 'No credentials found',
           };
         }
-        credentials = decrypted;
+        credentials = storedCredentials;
       }
     } catch (error) {
       this.logger.error(`Failed to get credentials: ${error}`);
@@ -738,7 +758,9 @@ export class CloudSecurityService {
           detectedServices: [...existingDetected],
           disabledServices: [...updatedDisabled],
           serviceDetectionCompletedAt: new Date().toISOString(),
-          ...(gcpServicesByProject && { servicesByProject: gcpServicesByProject }),
+          ...(gcpServicesByProject && {
+            servicesByProject: gcpServicesByProject,
+          }),
         },
       },
     });

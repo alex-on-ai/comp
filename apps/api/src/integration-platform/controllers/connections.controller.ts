@@ -209,6 +209,18 @@ const hasCredentialValue = (value?: string | string[]): boolean => {
   return typeof value === 'string' && value.trim().length > 0;
 };
 
+const hasAzureServicePrincipalCredentials = (
+  credentials?: Record<string, string | string[]>,
+): boolean => {
+  if (!credentials) return false;
+  return (
+    hasCredentialValue(credentials.tenantId) &&
+    hasCredentialValue(credentials.clientId) &&
+    hasCredentialValue(credentials.clientSecret) &&
+    hasCredentialValue(credentials.subscriptionId)
+  );
+};
+
 @Controller({ path: 'integrations/connections', version: '1' })
 @ApiTags('Integrations')
 @UseGuards(HybridAuthGuard, PermissionGuard)
@@ -598,8 +610,14 @@ export class ConnectionsController {
       );
     }
 
-    // For OAuth providers, redirect to OAuth flow
-    if (manifest.auth.type === 'oauth2') {
+    const isAzureServicePrincipalConnection =
+      providerSlug === 'azure' &&
+      hasAzureServicePrincipalCredentials(credentials);
+
+    // For OAuth providers, redirect to OAuth flow. Azure is the exception for
+    // self-hosted/POC installs where a least-privilege service principal is
+    // simpler than configuring a tenant-wide OAuth app.
+    if (manifest.auth.type === 'oauth2' && !isAzureServicePrincipalConnection) {
       throw new HttpException(
         'Use /integrations/oauth/start for OAuth providers',
         HttpStatus.BAD_REQUEST,
@@ -687,9 +705,21 @@ export class ConnectionsController {
     const connection = await this.connectionService.createConnection({
       providerSlug,
       organizationId,
-      authStrategy: manifest.auth.type,
+      authStrategy: isAzureServicePrincipalConnection
+        ? 'custom'
+        : manifest.auth.type,
       metadata: Object.keys(metadata).length > 0 ? metadata : undefined,
     });
+
+    if (
+      isAzureServicePrincipalConnection &&
+      credentials &&
+      typeof credentials.subscriptionId === 'string'
+    ) {
+      await this.connectionRepository.update(connection.id, {
+        variables: { subscription_id: credentials.subscriptionId },
+      });
+    }
 
     // Store credentials if provided
     if (credentials && Object.keys(credentials).length > 0) {
@@ -788,9 +818,7 @@ export class ConnectionsController {
     const roleAssumerArn = getAwsRoleAssumerArn(partition);
     if (!roleAssumerArn) {
       const envName = getAwsRoleAssumerEnvName(partition);
-      this.logger.error(
-        `Missing ${envName} environment variable`,
-      );
+      this.logger.error(`Missing ${envName} environment variable`);
       return {
         success: false,
         message: 'Server configuration error - contact support',
@@ -877,7 +905,10 @@ export class ConnectionsController {
       return {
         success: true,
         message,
-        details: { account: identity.Account ?? parsedRoleArn.accountId, regions },
+        details: {
+          account: identity.Account ?? parsedRoleArn.accountId,
+          regions,
+        },
       };
     } catch (err) {
       const errorMessage =
