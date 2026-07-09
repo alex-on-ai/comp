@@ -3,6 +3,7 @@ import { tasks } from '@trigger.dev/sdk';
 import type { ReactElement } from 'react';
 import type { EmailChannel, sendEmailTask } from '../trigger/email/send-email';
 import type { EmailAttachment } from './resend';
+import { sendEmail } from './resend';
 
 type TriggerEmailFlags = {
   marketing?: boolean;
@@ -57,6 +58,27 @@ export async function triggerEmail(params: {
       subject: params.subject,
       error: error instanceof Error ? error.message : String(error),
     });
+
+    if (process.env.RESEND_API_KEY) {
+      console.warn('[triggerEmail] Falling back to direct Resend delivery', {
+        to: params.to,
+        subject: params.subject,
+      });
+
+      const result = await sendEmail({
+        to: params.to,
+        subject: params.subject,
+        react: params.react,
+        marketing: params.marketing,
+        system: params.system || params.trustPortal,
+        cc: params.cc,
+        scheduledAt: params.scheduledAt,
+        attachments: params.attachments,
+      });
+
+      return { id: result.id ?? `resend-${Date.now()}` };
+    }
+
     throw error;
   }
 }

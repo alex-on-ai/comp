@@ -138,7 +138,7 @@ type CreatePentestBodyWithScanProfile = CreatePentestBody & {
 @Injectable()
 export class SecurityPenetrationTestsService {
   private readonly logger = new Logger(SecurityPenetrationTestsService.name);
-  private readonly macedClient: MacedClient;
+  private readonly macedClient: MacedClient | null;
 
   constructor(
     private readonly credits: PentestCreditsService,
@@ -146,8 +146,11 @@ export class SecurityPenetrationTestsService {
   ) {
     const apiKey = process.env.MACED_API_KEY;
     if (!apiKey) {
-      // Throw at construction so the app fails loudly on boot, not on first request.
-      throw new Error('MACED_API_KEY is required to start the pentest module');
+      this.logger.warn(
+        'MACED_API_KEY is not set; security penetration testing is disabled.',
+      );
+      this.macedClient = null;
+      return;
     }
     this.macedClient = createMacedClient({
       apiKey,
@@ -170,12 +173,26 @@ export class SecurityPenetrationTestsService {
    * (network / unexpected) are mapped to 502 BAD_GATEWAY but we surface as
    * much detail as we can so the frontend toast is actually useful.
    */
+  private requireMacedClient(): MacedClient {
+    if (!this.macedClient) {
+      throw new HttpException(
+        {
+          error:
+            'Security penetration testing is not configured for this environment.',
+          source: 'maced',
+        },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    return this.macedClient;
+  }
+
   private async callMaced<T>(
-    fn: () => Promise<T>,
+    fn: (client: MacedClient) => Promise<T>,
     context: string,
   ): Promise<T> {
     try {
-      return await fn();
+      return await fn(this.requireMacedClient());
     } catch (error) {
       if (error instanceof MacedApiError) {
         const body =
@@ -238,7 +255,7 @@ export class SecurityPenetrationTestsService {
     }
 
     const reports = await this.callMaced(
-      () => this.macedClient.pentests.list(),
+      (client) => client.pentests.list(),
       'listing penetration tests',
     );
 
@@ -353,7 +370,7 @@ export class SecurityPenetrationTestsService {
     let createdReport: PentestCreated;
     try {
       createdReport = await this.callMaced(
-        () => this.macedClient.pentests.create(body),
+        (client) => client.pentests.create(body),
         'creating penetration test',
       );
     } catch (error) {
@@ -488,7 +505,7 @@ export class SecurityPenetrationTestsService {
   ): Promise<SecurityPenetrationTest> {
     await this.assertRunOwnership(organizationId, id);
     const report = await this.callMaced(
-      () => this.macedClient.pentests.get(id),
+      (client) => client.pentests.get(id),
       `fetching penetration test ${id}`,
     );
     return this.mapMacedRunToSecurityPenetrationTest(report);
@@ -500,7 +517,7 @@ export class SecurityPenetrationTestsService {
   ): Promise<PentestProgress> {
     await this.assertRunOwnership(organizationId, id);
     return this.callMaced(
-      () => this.macedClient.pentests.progress(id),
+      (client) => client.pentests.progress(id),
       `fetching penetration test progress ${id}`,
     );
   }
@@ -508,7 +525,7 @@ export class SecurityPenetrationTestsService {
   async getReportIssues(organizationId: string, id: string): Promise<Issue[]> {
     await this.assertRunOwnership(organizationId, id);
     return this.callMaced(
-      () => this.macedClient.pentests.issues(id),
+      (client) => client.pentests.issues(id),
       `fetching penetration test issues ${id}`,
     );
   }
@@ -519,7 +536,7 @@ export class SecurityPenetrationTestsService {
   ): Promise<PentestEvent[]> {
     await this.assertRunOwnership(organizationId, id);
     const events = await this.callMaced(
-      () => this.macedClient.pentests.events(id),
+      (client) => client.pentests.events(id),
       `fetching penetration test events ${id}`,
     );
     // Filter at the API layer (defense in depth) — a UI-only filter
@@ -538,7 +555,7 @@ export class SecurityPenetrationTestsService {
     const run = await this.getReport(organizationId, id);
 
     const report = await this.callMaced(
-      () => this.macedClient.pentests.report(id),
+      (client) => client.pentests.report(id),
       `fetching penetration test report ${id}`,
     );
 
@@ -565,7 +582,7 @@ export class SecurityPenetrationTestsService {
     const run = await this.getReport(organizationId, id);
 
     const blob = await this.callMaced(
-      () => this.macedClient.pentests.reportPdf(id),
+      (client) => client.pentests.reportPdf(id),
       `fetching penetration test PDF ${id}`,
     );
 

@@ -33,6 +33,11 @@ const MAGIC_LINK_EXPIRES_IN_SECONDS = 60 * 60; // 1 hour
  * Determine the cookie domain based on environment.
  */
 function getCookieDomain(): string | undefined {
+  const override = process.env.AUTH_COOKIE_DOMAIN?.trim();
+  if (override) {
+    return override;
+  }
+
   const baseUrl = process.env.BASE_URL || '';
 
   if (baseUrl.includes('staging.trycomp.ai')) {
@@ -98,20 +103,30 @@ export function isStaticTrustedOrigin(origin: string): boolean {
 const CORS_DOMAINS_CACHE_KEY = 'cors:custom-domains';
 const CORS_DOMAINS_CACHE_TTL_SECONDS = 5 * 60; // 5 minutes
 
-const corsRedisClient = new Redis({
-  url: process.env.UPSTASH_REDIS_REST_URL!,
-  token: process.env.UPSTASH_REDIS_REST_TOKEN!,
-});
+const corsRedisClient =
+  process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN
+    ? new Redis({
+        url: process.env.UPSTASH_REDIS_REST_URL,
+        token: process.env.UPSTASH_REDIS_REST_TOKEN,
+      })
+    : null;
 
 async function getCustomDomains(): Promise<Set<string>> {
   // Try Redis cache first (non-fatal if Redis is unavailable)
-  try {
-    const cached = await corsRedisClient.get<string[]>(CORS_DOMAINS_CACHE_KEY);
-    if (cached) {
-      return new Set(cached);
+  if (corsRedisClient) {
+    try {
+      const cached = await corsRedisClient.get<string[]>(
+        CORS_DOMAINS_CACHE_KEY,
+      );
+      if (cached) {
+        return new Set(cached);
+      }
+    } catch (error) {
+      console.error(
+        '[CORS] Redis cache read failed, falling back to DB:',
+        error,
+      );
     }
-  } catch (error) {
-    console.error('[CORS] Redis cache read failed, falling back to DB:', error);
   }
 
   // Cache miss or Redis unavailable — query DB
@@ -130,12 +145,14 @@ async function getCustomDomains(): Promise<Set<string>> {
       .filter((d): d is string => d !== null);
 
     // Best-effort cache update (don't lose DB results if Redis SET fails)
-    try {
-      await corsRedisClient.set(CORS_DOMAINS_CACHE_KEY, domains, {
-        ex: CORS_DOMAINS_CACHE_TTL_SECONDS,
-      });
-    } catch {
-      // Redis unavailable — continue without caching
+    if (corsRedisClient) {
+      try {
+        await corsRedisClient.set(CORS_DOMAINS_CACHE_KEY, domains, {
+          ex: CORS_DOMAINS_CACHE_TTL_SECONDS,
+        });
+      } catch {
+        // Redis unavailable — continue without caching
+      }
     }
 
     return new Set(domains);

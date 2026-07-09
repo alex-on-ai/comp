@@ -1,7 +1,6 @@
-import { env } from '@/env.mjs';
+import { aiLanguageModel, isAiConfigured } from '@/lib/ai/provider';
 import { serverApi } from '@/lib/api-server';
 import { auth } from '@/utils/auth';
-import { openai } from '@ai-sdk/openai';
 import { generateObject } from 'ai';
 import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
@@ -67,9 +66,7 @@ const analysisResultSchema = z.object({
         .describe('Brief explanation of what was found or what is missing (1-2 sentences)'),
     }),
   ),
-  overallPass: z
-    .boolean()
-    .describe('True only if ALL required topics are adequately covered'),
+  overallPass: z.boolean().describe('True only if ALL required topics are adequately covered'),
   summary: z.string().describe('One-line summary of the analysis result for the user'),
 });
 
@@ -84,7 +81,7 @@ interface AuthMeResponse {
 }
 
 export async function POST(req: Request) {
-  if (!env.OPENAI_API_KEY) {
+  if (!isAiConfigured()) {
     return NextResponse.json({ error: 'AI analysis is not configured.' }, { status: 500 });
   }
 
@@ -123,10 +120,7 @@ export async function POST(req: Request) {
 
   const parsed = requestSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: 'Invalid request body.' },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
   }
 
   let requirements: string[];
@@ -185,7 +179,7 @@ For each requirement, determine if the exercise documentation adequately address
 
   try {
     const { object } = await generateObject({
-      model: openai('gpt-4o-mini'),
+      model: aiLanguageModel('gpt-4o-mini'),
       schema: analysisResultSchema,
       system: systemPrompt,
       prompt: userPrompt,

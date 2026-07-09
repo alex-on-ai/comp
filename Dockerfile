@@ -8,7 +8,14 @@ WORKDIR /app
 # Copy workspace configuration
 COPY package.json bun.lock ./
 
-# Copy package.json files for all packages (exclude local db; use published @trycompai/db)
+# Copy package.json files for all packages
+COPY packages/auth/package.json ./packages/auth/
+COPY packages/billing/package.json ./packages/billing/
+COPY packages/company/package.json ./packages/company/
+COPY packages/db/package.json ./packages/db/
+COPY packages/device-agent/package.json ./packages/device-agent/
+COPY packages/docs/package.json ./packages/docs/
+COPY packages/framework-editor-cli/package.json ./packages/framework-editor-cli/
 COPY packages/kv/package.json ./packages/kv/
 COPY packages/ui/package.json ./packages/ui/
 COPY packages/email/package.json ./packages/email/
@@ -36,7 +43,7 @@ WORKDIR /app
 COPY packages/db/prisma ./packages/db/prisma
 
 # Create minimal package.json for Prisma runtime (also used by seeder)
-RUN echo '{"name":"migrator","type":"module","dependencies":{"prisma":"^6.14.0","@prisma/client":"^6.14.0","@trycompai/db":"^1.3.4","zod":"^3.25.7"}}' > package.json
+RUN echo '{"name":"migrator","type":"module","dependencies":{"prisma":"^6.14.0","@prisma/client":"^6.14.0","@prisma/adapter-pg":"^6.14.0","@trycompai/db":"^1.3.4","zod":"^3.25.7"}}' > package.json
 
 # Install ONLY Prisma dependencies
 RUN bun install
@@ -60,8 +67,13 @@ WORKDIR /app
 COPY packages ./packages
 COPY apps/app ./apps/app
 
-# Bring in node_modules for build and prisma prebuild
-COPY --from=deps /app/node_modules ./node_modules
+# node_modules are inherited from the deps stage.
+
+# Build local workspace packages whose package.json exports dist files.
+RUN cd packages/auth && bun run build \
+ && cd ../billing && bunx tsup src/index.ts --format cjs,esm \
+ && cd ../db && bun run build \
+ && cd ../company && bunx tsup src/index.ts --format cjs,esm
 
 # Pre-combine schemas and generate the Prisma client into
 # node_modules/@prisma/client. The deps stage ran `bun install` with
@@ -117,8 +129,13 @@ WORKDIR /app
 COPY packages ./packages
 COPY apps/portal ./apps/portal
 
-# Bring in node_modules for build and prisma prebuild
-COPY --from=deps /app/node_modules ./node_modules
+# node_modules are inherited from the deps stage.
+
+# Build local workspace packages whose package.json exports dist files.
+RUN cd packages/auth && bun run build \
+ && cd ../billing && bunx tsup src/index.ts --format cjs,esm \
+ && cd ../db && bun run build \
+ && cd ../company && bunx tsup src/index.ts --format cjs,esm
 
 # Pre-combine schemas for portal build
 RUN cd packages/db && node scripts/combine-schemas.js
@@ -126,7 +143,9 @@ RUN cp packages/db/dist/schema.prisma apps/portal/prisma/schema.prisma
 
 # Ensure Next build has required public env at build-time
 ARG NEXT_PUBLIC_BETTER_AUTH_URL
+ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_BETTER_AUTH_URL=$NEXT_PUBLIC_BETTER_AUTH_URL \
+    NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production \
     NEXT_OUTPUT_STANDALONE=true \
     NODE_OPTIONS=--max_old_space_size=6144

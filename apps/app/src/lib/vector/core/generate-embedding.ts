@@ -1,8 +1,7 @@
 import 'server-only';
 
-import { openai } from '@ai-sdk/openai';
+import { aiEmbeddingModel, isAiConfigured } from '@/lib/ai/provider';
 import { embed } from 'ai';
-import { env } from '@/env.mjs';
 
 /**
  * Generates an embedding vector for the given text using OpenAI's embedding model
@@ -10,13 +9,13 @@ import { env } from '@/env.mjs';
  * @returns An array of numbers representing the embedding vector
  */
 export async function generateEmbedding(text: string): Promise<number[]> {
-  if (!env.OPENAI_API_KEY) {
-    throw new Error('OPENAI_API_KEY is not configured');
+  if (!isAiConfigured()) {
+    throw new Error('AI embedding provider is not configured');
   }
 
   try {
     const { embedding } = await embed({
-      model: openai.embedding('text-embedding-3-small'),
+      model: aiEmbeddingModel('text-embedding-3-small'),
       value: text,
     });
 
@@ -27,4 +26,3 @@ export async function generateEmbedding(text: string): Promise<number[]> {
     );
   }
 }
-
