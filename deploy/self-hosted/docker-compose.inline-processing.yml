@@ -1,0 +1,4 @@
+services:
+  api:
+    environment:
+      SELF_HOSTED_TRIGGER_INLINE: 'true'

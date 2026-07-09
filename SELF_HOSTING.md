@@ -11,11 +11,11 @@ This file is a brief overview for Docker-based self-hosting.
 
 Docker uses **separate env files** (not a root `.env`):
 
-| File | Services |
-|------|----------|
+| File               | Services         |
+| ------------------ | ---------------- |
 | `packages/db/.env` | migrator, seeder |
-| `apps/app/.env` | app |
-| `apps/portal/.env` | portal |
+| `apps/app/.env`    | app              |
+| `apps/portal/.env` | portal           |
 
 ### Minimal Required Environment
 
@@ -28,6 +28,7 @@ For a functional deployment:
 - **Misc**: `REVALIDATION_SECRET`, `NEXT_PUBLIC_PORTAL_URL` in app
 
 **Self-Hosted Mode:**
+
 - Set `NEXT_PUBLIC_SELF_HOSTED=true` in `apps/app/.env` to mark the instance as self-hosted
 - When enabled, organizations are automatically approved and bypass the payment/booking flow
 - `STRIPE_SECRET_KEY` is not required for self-hosted instances
@@ -62,6 +63,24 @@ docker compose run --rm seeder
 # 5. Start
 docker compose up -d app portal
 ```
+
+### Knowledge-base processing without a second Trigger.dev project
+
+Small self-hosted installations can process uploaded knowledge documents in the
+API container instead of provisioning the separate Trigger.dev project expected
+by `apps/api/trigger.config.ts`:
+
+```bash
+docker compose \
+  -f docker-compose.yml \
+  -f docker-compose.override.yml \
+  -f deploy/self-hosted/docker-compose.inline-processing.yml \
+  up -d --build api
+```
+
+This sets `SELF_HOSTED_TRIGGER_INLINE=true`. It is appropriate for bounded
+internal evidence uploads; hosted installations retain the asynchronous
+Trigger.dev path by leaving the flag unset.
 
 ### Trigger.dev Deployment
 

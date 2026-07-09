@@ -73,6 +73,7 @@
     "deps:upgrade": "syncpack update && bun install",
     "dev": "turbo dev --parallel",
     "db:generate": "turbo run db:generate --filter=@trycompai/db --filter=@trycompai/app --filter=@trycompai/portal --filter=@trycompai/api --filter=@trycompai/framework-editor",
+    "evidence:sync": "bun tools/comp-evidence-sync/cli.ts",
     "docker:clean": "bun run -F @trycompai/db docker:clean",
     "docker:down": "bun run -F @trycompai/db docker:down",
     "docker:up": "bun run -F @trycompai/db docker:up",

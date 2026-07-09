@@ -4,6 +4,10 @@
       "command": "/bin/sh",
       "args": ["scripts/comp-mcp-self-hosted.sh"]
     },
+    "comp-ai-self-hosted-write": {
+      "command": "/bin/sh",
+      "args": ["scripts/comp-mcp-self-hosted-write.sh"]
+    },
     "trigger": {
       "command": "bunx",
       "args": ["trigger.dev@latest", "mcp"]

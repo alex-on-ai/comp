@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "comp": {
+    "baseUrl": "https://api.example.com",
+    "organizationId": "org_example",
+    "apiKeyEnv": "COMP_SYNC_API_KEY"
+  },
+  "safety": {
+    "allowedEmailDomains": ["example.com"]
+  },
+  "workItems": {
+    "source": "azure-devops-rest",
+    "organizationUrl": "https://dev.azure.com/example",
+    "project": "HealthcareApp",
+    "patEnv": "AZURE_DEVOPS_PAT",
+    "approvedIds": [101, 102]
+  },
+  "approvedGitFiles": [
+    {
+      "repositoryPath": "/absolute/path/to/wiki",
+      "ref": "origin/wikiMaster",
+      "filePath": "HIPAA/Evidence-register.md",
+      "expectedSha256": "replace-with-reviewed-64-character-sha256-hash",
+      "artifactKey": "hipaa-evidence-register",
+      "title": "HIPAA evidence register",
+      "sourceUrl": "https://dev.azure.com/example/project/_wiki"
+    }
+  ],
+  "repositories": [
+    {
+      "artifactKey": "api-repository-manifest",
+      "title": "API repository security inventory",
+      "repositoryPath": "/absolute/path/to/api-repository",
+      "ref": "origin/main",
+      "includePathPatterns": ["security", "audit", "pipeline"],
+      "sourceUrl": "https://dev.azure.com/example/project/_git/api"
+    }
+  ],
+  "azure": {
+    "subscription": "Production subscription",
+    "resourceGroup": "rg-production",
+    "artifactKey": "azure-production-posture",
+    "title": "Azure production security posture"
+  }
+}

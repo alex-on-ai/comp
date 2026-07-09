@@ -34,6 +34,10 @@ jest.mock('@/vector-store/lib', () => ({
   syncManualAnswerToVector: jest.fn(),
 }));
 
+jest.mock('./process-knowledge-base-document', () => ({
+  processKnowledgeBaseDocument: jest.fn(),
+}));
+
 jest.mock('./utils/s3-operations', () => ({
   uploadToS3: jest.fn(),
   generateDownloadUrl: jest.fn(),
@@ -60,6 +64,7 @@ jest.mock(
 import { db } from '@db';
 import { tasks, auth } from '@trigger.dev/sdk';
 import { syncManualAnswerToVector } from '@/vector-store/lib';
+import { processKnowledgeBaseDocument } from './process-knowledge-base-document';
 import {
   uploadToS3,
   generateDownloadUrl,
@@ -71,6 +76,7 @@ const mockDb = db as jest.Mocked<typeof db>;
 
 describe('KnowledgeBaseService', () => {
   let service: KnowledgeBaseService;
+  const originalInlineProcessing = process.env.SELF_HOSTED_TRIGGER_INLINE;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -83,6 +89,60 @@ describe('KnowledgeBaseService', () => {
     service = module.get<KnowledgeBaseService>(KnowledgeBaseService);
 
     jest.clearAllMocks();
+    delete process.env.SELF_HOSTED_TRIGGER_INLINE;
+  });
+
+  afterAll(() => {
+    if (originalInlineProcessing === undefined) {
+      delete process.env.SELF_HOSTED_TRIGGER_INLINE;
+    } else {
+      process.env.SELF_HOSTED_TRIGGER_INLINE = originalInlineProcessing;
+    }
+  });
+
+  describe('processDocuments', () => {
+    it('processes documents inline when the self-hosted fallback is enabled', async () => {
+      process.env.SELF_HOSTED_TRIGGER_INLINE = 'true';
+      (processKnowledgeBaseDocument as jest.Mock).mockResolvedValue({
+        success: true,
+        documentId: 'd1',
+        chunkCount: 2,
+      });
+
+      const result = await service.processDocuments({
+        organizationId: 'org_1',
+        documentIds: ['d1'],
+      });
+
+      expect(result).toEqual({
+        success: true,
+        mode: 'inline',
+        processed: 1,
+        failed: 0,
+        results: [{ success: true, documentId: 'd1', chunkCount: 2 }],
+      });
+      expect(tasks.trigger).not.toHaveBeenCalled();
+    });
+
+    it('keeps the asynchronous Trigger.dev path when inline mode is disabled', async () => {
+      (tasks.trigger as jest.Mock).mockResolvedValue({ id: 'run_1' });
+      (auth.createPublicToken as jest.Mock).mockResolvedValue('public_token');
+
+      const result = await service.processDocuments({
+        organizationId: 'org_1',
+        documentIds: ['d1'],
+      });
+
+      expect(result).toMatchObject({
+        success: true,
+        runId: 'run_1',
+        publicAccessToken: 'public_token',
+      });
+      expect(tasks.trigger).toHaveBeenCalledWith(
+        'process-knowledge-base-document',
+        { documentId: 'd1', organizationId: 'org_1' },
+      );
+    });
   });
 
   describe('listDocuments', () => {

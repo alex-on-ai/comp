@@ -11,6 +11,11 @@ import { DeleteManualAnswerDto } from './dto/delete-manual-answer.dto';
 import { DeleteAllManualAnswersDto } from './dto/delete-all-manual-answers.dto';
 import { processKnowledgeBaseDocumentTask } from '@/trigger/vector-store/process-knowledge-base-document';
 import { processKnowledgeBaseDocumentsOrchestratorTask } from '@/trigger/vector-store/process-knowledge-base-documents-orchestrator';
+import {
+  processKnowledgeBaseDocument,
+  type ProcessDocumentLogger,
+  type ProcessDocumentResult,
+} from './process-knowledge-base-document';
 import { deleteKnowledgeBaseDocumentTask } from '@/trigger/vector-store/delete-knowledge-base-document';
 import { deleteManualAnswerTask } from '@/trigger/vector-store/delete-manual-answer';
 import { deleteAllManualAnswersOrchestratorTask } from '@/trigger/vector-store/delete-all-manual-answers-orchestrator';
@@ -174,6 +179,30 @@ export class KnowledgeBaseService {
   }
 
   async processDocuments(dto: ProcessDocumentsDto) {
+    if (process.env.SELF_HOSTED_TRIGGER_INLINE === 'true') {
+      const inlineLogger: ProcessDocumentLogger = {
+        info: (message, data) => this.logger.log({ message, ...data }),
+        warn: (message, data) => this.logger.warn({ message, ...data }),
+        error: (message, data) => this.logger.error({ message, ...data }),
+      };
+      const results: ProcessDocumentResult[] = [];
+      for (const documentId of dto.documentIds) {
+        results.push(
+          await processKnowledgeBaseDocument({
+            payload: { documentId, organizationId: dto.organizationId },
+            logger: inlineLogger,
+          }),
+        );
+      }
+      return {
+        success: results.every((result) => result.success),
+        mode: 'inline',
+        processed: results.filter((result) => result.success).length,
+        failed: results.filter((result) => !result.success).length,
+        results,
+      };
+    }
+
     let runId: string | undefined;
 
     if (dto.documentIds.length > 1) {
