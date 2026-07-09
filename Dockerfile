@@ -26,7 +26,9 @@ COPY packages/tsconfig/package.json ./packages/tsconfig/
 COPY packages/analytics/package.json ./packages/analytics/
 
 # Copy app package.json files
+COPY apps/api/package.json ./apps/api/
 COPY apps/app/package.json ./apps/app/
+COPY apps/framework-editor/package.json ./apps/framework-editor/
 COPY apps/portal/package.json ./apps/portal/
 
 # Install all dependencies
