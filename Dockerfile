@@ -139,9 +139,8 @@ RUN cd packages/auth && bun run build \
  && cd ../db && bun run build \
  && cd ../company && bunx tsup src/index.ts --format cjs,esm
 
-# Pre-combine schemas for portal build
-RUN cd packages/db && node scripts/combine-schemas.js
-RUN cp packages/db/dist/schema.prisma apps/portal/prisma/schema.prisma
+# Populate the portal's multi-file Prisma schema before generating its local client.
+RUN cd apps/portal && bun run db:getschema
 
 # Ensure Next build has required public env at build-time
 ARG NEXT_PUBLIC_BETTER_AUTH_URL
