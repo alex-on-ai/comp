@@ -30,7 +30,7 @@ COPY apps/app/package.json ./apps/app/
 COPY apps/portal/package.json ./apps/portal/
 
 # Install all dependencies
-RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true bun install --ignore-scripts
+RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true bun install --frozen-lockfile --ignore-scripts
 
 # =============================================================================
 # STAGE 2: Ultra-Minimal Migrator - Only Prisma
