@@ -336,6 +336,58 @@ describe('ConnectionsController', () => {
         }),
       ).rejects.toThrow(HttpException);
     });
+
+    it('should allow Azure service-principal credentials for self-hosted cloud tests', async () => {
+      const manifest = {
+        id: 'azure',
+        name: 'Microsoft Azure',
+        category: 'Cloud',
+        auth: { type: 'oauth2' },
+        capabilities: ['checks'],
+        isActive: true,
+        checks: [],
+      };
+      const credentials = {
+        tenantId: 'tenant-1',
+        clientId: 'client-1',
+        clientSecret: 'secret-1',
+        subscriptionId: 'sub-1',
+      };
+      mockedGetManifest.mockReturnValue(manifest as never);
+      mockProviderRepository.upsert.mockResolvedValue(undefined);
+      mockConnectionService.createConnection.mockResolvedValue({
+        id: 'conn_azure',
+        providerId: 'prov_azure',
+        authStrategy: 'custom',
+        createdAt: new Date(),
+      });
+      mockConnectionRepository.update.mockResolvedValue(undefined);
+      mockConnectionService.activateConnection.mockResolvedValue(undefined);
+
+      const result = await controller.createConnection('org_1', {
+        providerSlug: 'azure',
+        credentials,
+      });
+
+      expect(mockConnectionService.createConnection).toHaveBeenCalledWith({
+        providerSlug: 'azure',
+        organizationId: 'org_1',
+        authStrategy: 'custom',
+        metadata: {
+          tenantId: 'tenant-1',
+          subscriptionId: 'sub-1',
+        },
+      });
+      expect(mockConnectionRepository.update).toHaveBeenCalledWith(
+        'conn_azure',
+        { variables: { subscription_id: 'sub-1' } },
+      );
+      expect(
+        mockCredentialVaultService.storeApiKeyCredentials,
+      ).toHaveBeenCalledWith('conn_azure', credentials);
+      expect(result.id).toBe('conn_azure');
+      expect(result.status).toBe('active');
+    });
   });
 
   describe('testConnection', () => {

@@ -90,9 +90,11 @@ export class CredentialVaultService {
   ) {}
 
   private getSecretKey(): string {
-    const secretKey = process.env.ENCRYPTION_KEY;
+    const secretKey = process.env.ENCRYPTION_KEY ?? process.env.SECRET_KEY;
     if (!secretKey) {
-      throw new Error('ENCRYPTION_KEY environment variable is not set');
+      throw new Error(
+        'ENCRYPTION_KEY or SECRET_KEY environment variable is not set',
+      );
     }
     return secretKey;
   }
@@ -660,11 +662,7 @@ export class CredentialVaultService {
       }
 
       if (isTerminalOAuthRefreshFailure(first)) {
-        await this.markTerminalTokenRefreshFailure(
-          connectionId,
-          config,
-          first,
-        );
+        await this.markTerminalTokenRefreshFailure(connectionId, config, first);
         return null;
       }
 
