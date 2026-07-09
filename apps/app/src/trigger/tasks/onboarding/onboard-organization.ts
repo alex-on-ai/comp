@@ -19,6 +19,7 @@ const onboardOrgQueue = queue({ name: 'onboard-organization', concurrencyLimit: 
 export const onboardOrganization = task({
   id: 'onboard-organization',
   queue: onboardOrgQueue,
+  maxDuration: 60 * 30,
   retry: {
     maxAttempts: 3,
   },
@@ -132,6 +133,9 @@ export const onboardOrganization = task({
             vendorData,
           );
           if (created.length > 0) {
+            metadata.set('vendorsTotal', created.length);
+            metadata.set('vendorsCompleted', 0);
+            metadata.set('vendorsRemaining', created.length);
             metadata.set(
               'vendorsInfo',
               created.map((v) => ({ id: v.id, name: v.name })),

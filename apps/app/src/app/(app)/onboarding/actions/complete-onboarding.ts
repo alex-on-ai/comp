@@ -52,6 +52,11 @@ const onboardingCompletionSchema = z.object({
   }),
 });
 
+const ONBOARDING_TRIGGER_OPTIONS = {
+  ttl: '1h',
+  maxDuration: 60 * 30,
+} as const;
+
 export const completeOnboarding = authActionClientWithoutOrg
   .inputSchema(onboardingCompletionSchema)
   .metadata({
@@ -200,9 +205,13 @@ export const completeOnboarding = authActionClientWithoutOrg
       let handle: { id: string; publicAccessToken: string } | undefined;
 
       try {
-        handle = await tasks.trigger<typeof onboardOrganizationTask>('onboard-organization', {
-          organizationId: parsedInput.organizationId,
-        });
+        handle = await tasks.trigger<typeof onboardOrganizationTask>(
+          'onboard-organization',
+          {
+            organizationId: parsedInput.organizationId,
+          },
+          ONBOARDING_TRIGGER_OPTIONS,
+        );
 
         // Update onboarding record with job ID
         await db.onboarding.update({

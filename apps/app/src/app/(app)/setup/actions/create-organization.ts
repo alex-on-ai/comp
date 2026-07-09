@@ -14,6 +14,11 @@ import { revalidatePath } from 'next/cache';
 import { cookies, headers } from 'next/headers';
 import { companyDetailsSchema, steps } from '../lib/constants';
 
+const ONBOARDING_TRIGGER_OPTIONS = {
+  ttl: '1h',
+  maxDuration: 60 * 30,
+} as const;
+
 export const createOrganization = authActionClientWithoutOrg
   .inputSchema(companyDetailsSchema)
   .metadata({
@@ -39,8 +44,7 @@ export const createOrganization = authActionClientWithoutOrg
       // Internal team accounts (verified @trycomp.ai) have access provisioned up front.
       const userEmail = session.user.email;
       const isVerifiedTryCompEmail =
-        (userEmail?.endsWith('@trycomp.ai') ?? false) &&
-        session.user.emailVerified === true;
+        (userEmail?.endsWith('@trycomp.ai') ?? false) && session.user.emailVerified === true;
 
       // Create a new organization directly in the database
       const randomSuffix = Math.floor(100000 + Math.random() * 900000).toString();
@@ -57,8 +61,7 @@ export const createOrganization = authActionClientWithoutOrg
           name: parsedInput.organizationName,
           website: parsedInput.website,
           // Auto-enable for verified internal accounts or local development
-          ...((process.env.NEXT_PUBLIC_APP_ENV !== 'production' ||
-            isVerifiedTryCompEmail) && {
+          ...((process.env.NEXT_PUBLIC_APP_ENV !== 'production' || isVerifiedTryCompEmail) && {
             hasAccess: true,
           }),
           members: {
@@ -146,9 +149,13 @@ export const createOrganization = authActionClientWithoutOrg
         revalidatePath(`/${org.organizationId}`);
       }
 
-      const handle = await tasks.trigger<typeof onboardOrganizationTask>('onboard-organization', {
-        organizationId: orgId,
-      });
+      const handle = await tasks.trigger<typeof onboardOrganizationTask>(
+        'onboard-organization',
+        {
+          organizationId: orgId,
+        },
+        ONBOARDING_TRIGGER_OPTIONS,
+      );
 
       // Set triggerJobId to signal that the job is running.
       await db.onboarding.update({
