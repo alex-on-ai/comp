@@ -1,5 +1,9 @@
 {
   "mcpServers": {
+    "comp-ai-self-hosted": {
+      "command": "/bin/sh",
+      "args": ["scripts/comp-mcp-self-hosted.sh"]
+    },
     "trigger": {
       "command": "bunx",
       "args": ["trigger.dev@latest", "mcp"]
