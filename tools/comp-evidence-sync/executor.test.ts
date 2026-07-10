@@ -58,4 +58,41 @@ describe('applySyncPlan', () => {
       skipped: 1,
     });
   });
+
+  test('bounds concurrent document mutations and reports progress', async () => {
+    let active = 0;
+    let maxActive = 0;
+    const progress: number[] = [];
+    const writer: CompSyncWriter = {
+      async createTask() {},
+      async updateTask() {},
+      async processDocument() {},
+      async uploadDocument() {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await Bun.sleep(10);
+        active -= 1;
+      },
+    };
+    const plan: SyncPlan = {
+      taskActions: [],
+      documentActions: Array.from({ length: 5 }, (_, index) => ({
+        kind: 'upload' as const,
+        sourceKey: `document-${index}`,
+        fileName: `document-${index}.md`,
+        content: 'safe',
+      })),
+    };
+
+    const result = await applySyncPlan({
+      plan,
+      writer,
+      documentConcurrency: 2,
+      onDocumentProgress: ({ completed }) => progress.push(completed),
+    });
+
+    expect(maxActive).toBe(2);
+    expect(progress).toEqual([1, 2, 3, 4, 5]);
+    expect(result.uploaded).toBe(5);
+  });
 });

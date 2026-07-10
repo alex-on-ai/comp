@@ -5,6 +5,7 @@
     "author": "",
     "dependencies": {
         "@ai-sdk/anthropic": "^3.0.75",
+        "@ai-sdk/azure": "^3.0.86",
         "@ai-sdk/groq": "^3.0.38",
         "@ai-sdk/openai": "^3.0.62",
         "@aws-sdk/client-acm": "^3.948.0",

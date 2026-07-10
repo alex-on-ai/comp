@@ -33,7 +33,26 @@
       "repositoryPath": "/absolute/path/to/api-repository",
       "ref": "origin/main",
       "includePathPatterns": ["security", "audit", "pipeline"],
-      "sourceUrl": "https://dev.azure.com/example/project/_git/api"
+      "sourceUrl": "https://dev.azure.com/example/project/_git/api",
+      "contentSync": {
+        "enabled": true,
+        "artifactKey": "api-repository-content",
+        "title": "API repository source",
+        "includePathSuffixes": [".cs", ".ts", ".md", ".yml", ".yaml", ".json"],
+        "excludePathPatterns": [
+          ".env",
+          "appsettings.",
+          "node_modules/",
+          "bin/",
+          "obj/",
+          "dist/",
+          "testdata/"
+        ],
+        "maxFileBytes": 262144,
+        "maxArtifactBytes": 500000,
+        "maxTotalBytes": 20000000,
+        "secretScan": "gitleaks"
+      }
     }
   ],
   "azure": {

@@ -33,6 +33,19 @@ const RepositorySchema = z.object({
   ref: z.string().min(1),
   includePathPatterns: z.array(z.string().min(1)).min(1),
   sourceUrl: z.string().url().optional(),
+  contentSync: z
+    .object({
+      enabled: z.boolean().default(false),
+      artifactKey: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+      title: z.string().min(1),
+      includePathSuffixes: z.array(z.string().min(1)).min(1),
+      excludePathPatterns: z.array(z.string().min(1)).default([]),
+      maxFileBytes: z.number().int().positive().default(262_144),
+      maxArtifactBytes: z.number().int().positive().default(500_000),
+      maxTotalBytes: z.number().int().positive().default(20_000_000),
+      secretScan: z.enum(['gitleaks', 'patterns']).default('gitleaks'),
+    })
+    .optional(),
 });
 
 const ConfigSchema = z.object({

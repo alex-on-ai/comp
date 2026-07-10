@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildRepositoryManifest, readApprovedGitFile } from './sources';
+import {
+  buildRepositoryContentArtifacts,
+  buildRepositoryManifest,
+  readApprovedGitFile,
+} from './sources';
 
 const temporaryDirectories: string[] = [];
 
@@ -99,5 +103,84 @@ describe('readApprovedGitFile', () => {
     expect(artifact.content).toContain('security.md');
     expect(artifact.content).not.toContain('app.ts');
     expect(artifact.content).not.toContain('do-not-copy-this-content');
+  });
+
+  test('chunks safe tracked source while excluding configured, oversized, and unsafe files', () => {
+    const repositoryPath = mkdtempSync(join(tmpdir(), 'comp-sync-source-'));
+    temporaryDirectories.push(repositoryPath);
+
+    git(repositoryPath, ['init', '--quiet']);
+    git(repositoryPath, ['config', 'user.email', 'test@example.test']);
+    git(repositoryPath, ['config', 'user.name', 'Comp Sync Test']);
+    writeFileSync(join(repositoryPath, 'safe.ts'), 'export const safe = true;\n');
+    writeFileSync(
+      join(repositoryPath, 'unsafe.ts'),
+      'const token = "Bearer abcdefghijklmnopqrstuvwxyz";\n',
+    );
+    writeFileSync(join(repositoryPath, 'ignored.ts'), 'export const ignored = true;\n');
+    writeFileSync(join(repositoryPath, 'large.ts'), 'x'.repeat(200));
+    writeFileSync(join(repositoryPath, 'image.png'), Buffer.from([0, 1, 2, 3]));
+    symlinkSync('/etc/hosts', join(repositoryPath, 'link.ts'));
+    git(repositoryPath, ['add', '.']);
+    git(repositoryPath, ['commit', '--quiet', '-m', 'add source']);
+
+    const artifacts = buildRepositoryContentArtifacts({
+      artifactKey: 'repository-content',
+      title: 'Repository source',
+      repositoryPath,
+      ref: 'HEAD',
+      includePathSuffixes: ['.ts'],
+      excludePathPatterns: ['ignored.ts'],
+      maxFileBytes: 100,
+      maxArtifactBytes: 300,
+      maxTotalBytes: 1_000,
+      secretScan: 'patterns',
+      allowedEmailDomains: ['example.test'],
+    });
+
+    expect(artifacts[0].key).toBe('repository-content-index');
+    expect(artifacts[0].content).toContain('safe.ts');
+    expect(artifacts[0].content).toContain('unsafe.ts | possible secret: bearer token');
+    expect(artifacts[0].content).toContain('ignored.ts | excluded path');
+    expect(artifacts[0].content).toContain('large.ts | exceeds 100 byte file limit');
+    expect(artifacts[0].content).toContain('link.ts | symbolic link');
+
+    const chunks = artifacts.slice(1);
+    expect(chunks).toHaveLength(1);
+    expect(Buffer.byteLength(chunks[0].content)).toBeLessThanOrEqual(300);
+    expect(chunks[0].content).toContain('## safe.ts');
+    expect(chunks[0].content).toContain('export const safe = true;');
+    expect(chunks[0].content).not.toContain('abcdefghijklmnopqrstuvwxyz');
+    expect(chunks[0].content).not.toContain('ignored = true');
+  });
+
+  test('stops at the configured total byte budget and records omitted paths', () => {
+    const repositoryPath = mkdtempSync(join(tmpdir(), 'comp-sync-source-'));
+    temporaryDirectories.push(repositoryPath);
+
+    git(repositoryPath, ['init', '--quiet']);
+    git(repositoryPath, ['config', 'user.email', 'test@example.test']);
+    git(repositoryPath, ['config', 'user.name', 'Comp Sync Test']);
+    writeFileSync(join(repositoryPath, 'a.ts'), 'a'.repeat(60));
+    writeFileSync(join(repositoryPath, 'b.ts'), 'b'.repeat(60));
+    git(repositoryPath, ['add', '.']);
+    git(repositoryPath, ['commit', '--quiet', '-m', 'add source']);
+
+    const artifacts = buildRepositoryContentArtifacts({
+      artifactKey: 'repository-content',
+      title: 'Repository source',
+      repositoryPath,
+      ref: 'HEAD',
+      includePathSuffixes: ['.ts'],
+      excludePathPatterns: [],
+      maxFileBytes: 100,
+      maxArtifactBytes: 300,
+      maxTotalBytes: 60,
+      secretScan: 'patterns',
+      allowedEmailDomains: ['example.test'],
+    });
+
+    expect(artifacts[0].content).toContain('Included files: 1');
+    expect(artifacts[0].content).toContain('b.ts | exceeds total repository byte budget');
   });
 });
