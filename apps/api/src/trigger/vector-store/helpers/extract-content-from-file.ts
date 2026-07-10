@@ -1,9 +1,9 @@
 import { logger } from '@/vector-store/logger';
-import { anthropic } from '@ai-sdk/anthropic';
 import { openai } from '@ai-sdk/openai';
 import { generateText } from 'ai';
 import ExcelJS from 'exceljs';
 import mammoth from 'mammoth';
+import { extractText as extractPdfText } from 'unpdf';
 
 /**
  * Loads an Excel workbook from a Uint8Array/Buffer.
@@ -201,13 +201,14 @@ export async function extractContentFromFile(
     );
   }
 
-  // Handle PDFs using Claude's native multi-page PDF support
+  // Extract text-based PDFs locally so self-hosted deployments do not need a
+  // second AI provider merely to index legal and compliance documents.
   const isPdf = fileType === 'application/pdf';
 
   if (isPdf) {
     const fileSizeMB = (fileBuffer.length / (1024 * 1024)).toFixed(2);
 
-    logger.info('Extracting content from PDF using Claude', {
+    logger.info('Extracting content from PDF locally', {
       fileType,
       fileSizeMB,
     });
@@ -215,29 +216,15 @@ export async function extractContentFromFile(
     const startTime = Date.now();
 
     try {
-      const { text } = await generateText({
-        model: anthropic('claude-sonnet-4-6'),
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'text',
-                text: 'Extract all text content from this document. Preserve the structure, formatting, and order of the content. Include all paragraphs, headings, lists, tables, and any other text elements. Return the extracted text in a clear, readable format.',
-              },
-              {
-                type: 'file',
-                data: fileData,
-                mediaType: 'application/pdf',
-              },
-            ],
-          },
-        ],
-      });
+      const { text, totalPages } = await extractPdfText(
+        new Uint8Array(fileBuffer),
+        { mergePages: true },
+      );
 
       const extractionTime = ((Date.now() - startTime) / 1000).toFixed(2);
       logger.info('Content extracted from PDF', {
         fileType,
+        totalPages,
         extractedLength: text.length,
         extractionTimeSeconds: extractionTime,
       });

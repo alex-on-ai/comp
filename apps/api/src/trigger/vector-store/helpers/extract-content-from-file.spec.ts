@@ -1,6 +1,7 @@
 import { extractContentFromFile } from './extract-content-from-file';
 import ExcelJS from 'exceljs';
 import { generateText } from 'ai';
+import { extractText as extractPdfText } from 'unpdf';
 
 // Mock external dependencies
 jest.mock('@/vector-store/logger', () => ({
@@ -11,16 +12,16 @@ jest.mock('@/vector-store/logger', () => ({
   },
 }));
 
-jest.mock('@ai-sdk/anthropic', () => ({
-  anthropic: jest.fn(() => 'claude-mock-model'),
-}));
-
 jest.mock('@ai-sdk/openai', () => ({
   openai: jest.fn(() => 'openai-mock-model'),
 }));
 
 jest.mock('ai', () => ({
   generateText: jest.fn(),
+}));
+
+jest.mock('unpdf', () => ({
+  extractText: jest.fn(),
 }));
 
 jest.mock('mammoth', () => ({
@@ -32,6 +33,9 @@ jest.mock('mammoth', () => ({
 
 const mockGenerateText = generateText as jest.MockedFunction<
   typeof generateText
+>;
+const mockExtractPdfText = extractPdfText as jest.MockedFunction<
+  typeof extractPdfText
 >;
 
 async function createTestExcelBuffer(
@@ -175,43 +179,32 @@ describe('extractContentFromFile - PDF extraction', () => {
     jest.clearAllMocks();
   });
 
-  it('should use Claude for PDF files', async () => {
+  it('should extract PDF text locally without calling an AI model', async () => {
     const pdfContent = 'Extracted SOC 2 report content';
-    mockGenerateText.mockResolvedValue({
+    mockExtractPdfText.mockResolvedValue({
+      totalPages: 1,
       text: pdfContent,
-    } as Awaited<ReturnType<typeof generateText>>);
+    });
 
     const base64 = Buffer.from('fake-pdf-data').toString('base64');
     const result = await extractContentFromFile(base64, 'application/pdf');
 
     expect(result).toBe(pdfContent);
-    expect(mockGenerateText).toHaveBeenCalledWith(
-      expect.objectContaining({
-        model: 'claude-mock-model',
-        messages: expect.arrayContaining([
-          expect.objectContaining({
-            role: 'user',
-            content: expect.arrayContaining([
-              expect.objectContaining({ type: 'text' }),
-              expect.objectContaining({
-                type: 'file',
-                mediaType: 'application/pdf',
-              }),
-            ]),
-          }),
-        ]),
-      }),
+    expect(mockExtractPdfText).toHaveBeenCalledWith(
+      expect.any(Uint8Array),
+      { mergePages: true },
     );
+    expect(mockGenerateText).not.toHaveBeenCalled();
   });
 
   it('should throw on PDF extraction failure', async () => {
-    mockGenerateText.mockRejectedValue(new Error('API rate limit'));
+    mockExtractPdfText.mockRejectedValue(new Error('Corrupt PDF'));
 
     const base64 = Buffer.from('fake-pdf-data').toString('base64');
 
     await expect(
       extractContentFromFile(base64, 'application/pdf'),
-    ).rejects.toThrow('Failed to extract PDF content: API rate limit');
+    ).rejects.toThrow('Failed to extract PDF content: Corrupt PDF');
   });
 });
 
