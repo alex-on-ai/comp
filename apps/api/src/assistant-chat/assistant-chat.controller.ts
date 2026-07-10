@@ -115,6 +115,8 @@ Important:
 - You are assisting a user inside a live application (organizationId: ${organizationId}).
 - Prefer using available tools to fetch up-to-date org data (policies, risks, organization details) rather than guessing.
 - If the question depends on the customer's current configuration/data and you haven't retrieved it, call the relevant tool first.
+- For questions about implementation, controls, evidence, or compliance gaps, search the knowledge base with focused queries. Use no more than five knowledge-base searches per answer, and synthesize as soon as relevant evidence is returned. Cite the returned document name and any file-path heading present in its content.
+- Clearly distinguish evidence of an implemented control from plans, tests, policy statements, or missing evidence.
 - If the user asks about data you don't have tools for, let them know you can't access that information with their current permissions.
 `;
 
@@ -124,7 +126,7 @@ Important:
         messages: await convertToModelMessages(messages),
         tools,
         providerOptions: ASSISTANT_OPENAI_PROVIDER_OPTIONS,
-        stopWhen: stepCountIs(5),
+        stopWhen: stepCountIs(7),
         experimental_telemetry: getAITelemetry('grc-assistant'),
       });
 
