@@ -14,7 +14,7 @@ import {
   classifyBrowserAutomationError,
 } from './browser-automation-errors';
 import type { BrowserEvidenceSessionInput } from './browser-evidence-runner.service';
-import { getBrowserbaseStagehandModel } from './browserbase-model';
+import { getBrowserbaseAgentConfig } from './browserbase-model';
 
 type Stagehand = import('@browserbasehq/stagehand').Stagehand;
 
@@ -86,10 +86,7 @@ export async function executeBrowserEvidence({
     log('action', 'Running navigation instruction.');
     const instruction = `${input.instruction}. After completing all navigation steps, stop and wait.`;
     await stagehand
-      .agent({
-        mode: 'cua',
-        model: getBrowserbaseStagehandModel(),
-      })
+      .agent(getBrowserbaseAgentConfig())
       .execute({ instruction, maxSteps: 20 });
 
     await delay(2000);

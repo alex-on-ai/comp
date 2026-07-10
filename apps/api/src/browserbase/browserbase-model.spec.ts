@@ -1,5 +1,6 @@
 import {
   DEFAULT_BROWSERBASE_STAGEHAND_MODEL,
+  getBrowserbaseAgentConfig,
   getBrowserbaseStagehandModel,
 } from './browserbase-model';
 
@@ -26,5 +27,14 @@ describe('getBrowserbaseStagehandModel', () => {
     process.env.BROWSERBASE_STAGEHAND_MODEL = ' openai/gpt-5.4-mini ';
 
     expect(getBrowserbaseStagehandModel()).toBe('openai/gpt-5.4-mini');
+  });
+
+  it('uses the hosted DOM agent path instead of provider-direct CUA mode', () => {
+    delete process.env.BROWSERBASE_STAGEHAND_MODEL;
+
+    expect(getBrowserbaseAgentConfig()).toEqual({
+      mode: 'dom',
+      model: DEFAULT_BROWSERBASE_STAGEHAND_MODEL,
+    });
   });
 });
