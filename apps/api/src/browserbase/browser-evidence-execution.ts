@@ -15,6 +15,7 @@ import {
 } from './browser-automation-errors';
 import type { BrowserEvidenceSessionInput } from './browser-evidence-runner.service';
 import { getBrowserbaseAgentConfig } from './browserbase-model';
+import { formatBrowserbaseUsage } from './browserbase-usage';
 
 type Stagehand = import('@browserbasehq/stagehand').Stagehand;
 
@@ -149,6 +150,17 @@ export async function executeBrowserEvidence({
     return toExecutionFailure({ classified, logs });
   } finally {
     if (stagehand) {
+      try {
+        const metrics = await stagehand.metrics;
+        log('usage', formatBrowserbaseUsage(metrics));
+      } catch (usageError) {
+        logger.warn('Browserbase usage metrics unavailable', {
+          error:
+            usageError instanceof Error
+              ? usageError.message
+              : String(usageError),
+        });
+      }
       await sessions.safeCloseStagehand(stagehand);
     }
   }
