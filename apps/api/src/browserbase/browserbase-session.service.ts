@@ -6,13 +6,13 @@ import {
   getBrowserbaseErrorText,
   isRetryableBrowserbaseUpstreamError,
 } from './browserbase-upstream-error';
+import { getBrowserbaseStagehandModel } from './browserbase-model';
 import { isNoPageError } from './run-error-formatter';
 
 type Stagehand = import('@browserbasehq/stagehand').Stagehand;
 
 const BROWSER_WIDTH = 1440;
 const BROWSER_HEIGHT = 900;
-const STAGEHAND_MODEL = 'anthropic/claude-sonnet-4-6';
 const BROWSERBASE_API_MAX_ATTEMPTS = 3;
 const BROWSERBASE_RETRY_DELAYS_MS = [250, 750];
 const BROWSERBASE_DEFAULT_HEADERS = { 'accept-encoding': 'identity' };
@@ -180,30 +180,21 @@ export class BrowserbaseSessionService {
   async createStagehand(sessionId: string): Promise<Stagehand> {
     const Stagehand = await this.loadStagehand();
 
-    // Resolve the CDP connect URL ourselves with our identity-encoded client.
-    // Stagehand's BROWSERBASE mode would instead call bb.sessions.retrieve on its
-    // OWN Browserbase client, which lacks our accept-encoding:identity header and
-    // so fails deterministically with "Premature close" (response decompression
-    // mishandling) in our runtime — the same failure the identity header already
-    // fixes for our own calls. Attaching via env:'LOCAL' + cdpUrl makes Stagehand
-    // connect straight to the session over CDP without that call; extract/act/
-    // agent then run locally against ANTHROPIC_API_KEY.
-    const cdpUrl = await this.getSessionConnectUrl(sessionId);
-
-    // A transient CDP attach can still fail; retry init, closing any
-    // half-initialized instance between attempts to avoid leaking it. Stagehand
-    // strips upstream error bodies from its throws, so forward its error logs.
+    // Hosted mode lets Stagehand use Browserbase Model Gateway while resuming the
+    // context-backed session Comp already created. Keep the session alive because
+    // setup, verification, and evidence execution attach to it in separate calls.
     return this.withBrowserbaseRetry({
       operationName: 'stagehand initialization',
       operation: async () => {
         const stagehand = new Stagehand({
-          env: 'LOCAL',
-          localBrowserLaunchOptions: { cdpUrl },
-          model: {
-            modelName: STAGEHAND_MODEL,
-            apiKey: process.env.ANTHROPIC_API_KEY,
-          },
+          env: 'BROWSERBASE',
+          apiKey: process.env.BROWSERBASE_API_KEY,
+          projectId: this.getProjectId(),
+          browserbaseSessionID: sessionId,
+          keepAlive: true,
+          model: getBrowserbaseStagehandModel(),
           verbose: 1,
+          disablePino: true,
           logger: (line) => {
             if ((line.level ?? 1) === 0) {
               this.logger.error(

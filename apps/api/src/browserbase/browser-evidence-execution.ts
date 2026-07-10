@@ -14,10 +14,10 @@ import {
   classifyBrowserAutomationError,
 } from './browser-automation-errors';
 import type { BrowserEvidenceSessionInput } from './browser-evidence-runner.service';
+import { getBrowserbaseStagehandModel } from './browserbase-model';
 
 type Stagehand = import('@browserbasehq/stagehand').Stagehand;
 
-const STAGEHAND_CUA_MODEL = 'anthropic/claude-sonnet-4-6';
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface BrowserEvidenceLog {
@@ -87,11 +87,8 @@ export async function executeBrowserEvidence({
     const instruction = `${input.instruction}. After completing all navigation steps, stop and wait.`;
     await stagehand
       .agent({
-        cua: true,
-        model: {
-          modelName: STAGEHAND_CUA_MODEL,
-          apiKey: process.env.ANTHROPIC_API_KEY,
-        },
+        mode: 'cua',
+        model: getBrowserbaseStagehandModel(),
       })
       .execute({ instruction, maxSteps: 20 });
 

@@ -21,7 +21,9 @@ const mockStagehandClass = ({
   init: jest.Mock;
   close: jest.Mock;
 }): StagehandClass =>
-  jest.fn().mockImplementation(() => ({ init, close })) as unknown as StagehandClass;
+  jest
+    .fn()
+    .mockImplementation(() => ({ init, close })) as unknown as StagehandClass;
 
 type BrowserbaseClient = ReturnType<
   BrowserbaseSessionService['getBrowserbase']
@@ -200,7 +202,9 @@ describe('BrowserbaseSessionService', () => {
     const retrieveSession = jest
       .fn()
       .mockRejectedValueOnce(prematureCloseError())
-      .mockResolvedValueOnce({ connectUrl: 'wss://connect.browserbase.test/s1' });
+      .mockResolvedValueOnce({
+        connectUrl: 'wss://connect.browserbase.test/s1',
+      });
     jest
       .spyOn(service, 'getBrowserbase')
       .mockReturnValue(mockBrowserbaseClient({ retrieveSession }));
@@ -223,9 +227,6 @@ describe('BrowserbaseSessionService', () => {
     const close = jest.fn().mockResolvedValue(undefined);
     const StagehandCtor = mockStagehandClass({ init, close });
     jest.spyOn(service, 'loadStagehand').mockResolvedValue(StagehandCtor);
-    jest
-      .spyOn(service, 'getSessionConnectUrl')
-      .mockResolvedValue('wss://connect.browserbase.test/s1');
 
     const promise = service.createStagehand('session_1');
     await jest.advanceTimersByTimeAsync(250);
@@ -245,9 +246,6 @@ describe('BrowserbaseSessionService', () => {
     jest
       .spyOn(service, 'loadStagehand')
       .mockResolvedValue(mockStagehandClass({ init, close }));
-    jest
-      .spyOn(service, 'getSessionConnectUrl')
-      .mockResolvedValue('wss://connect.browserbase.test/s1');
 
     const promise = service.createStagehand('session_1');
     const expectation = expect(promise).rejects.toBeInstanceOf(
@@ -270,9 +268,6 @@ describe('BrowserbaseSessionService', () => {
     jest
       .spyOn(service, 'loadStagehand')
       .mockResolvedValue(mockStagehandClass({ init, close }));
-    jest
-      .spyOn(service, 'getSessionConnectUrl')
-      .mockResolvedValue('wss://connect.browserbase.test/s1');
 
     await expect(service.createStagehand('session_1')).rejects.toBe(
       sessionNotFound,
@@ -282,24 +277,45 @@ describe('BrowserbaseSessionService', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it('attaches Stagehand to the resolved CDP URL instead of resuming via Browserbase', async () => {
+  it('resumes the Browserbase session through Model Gateway without an Anthropic key', async () => {
     const service = new BrowserbaseSessionService();
     const init = jest.fn().mockResolvedValue(undefined);
     const close = jest.fn().mockResolvedValue(undefined);
     const StagehandCtor = mockStagehandClass({ init, close });
     jest.spyOn(service, 'loadStagehand').mockResolvedValue(StagehandCtor);
-    jest
-      .spyOn(service, 'getSessionConnectUrl')
-      .mockResolvedValue('wss://connect.browserbase.test/s1');
+    const previousApiKey = process.env.BROWSERBASE_API_KEY;
+    const previousProjectId = process.env.BROWSERBASE_PROJECT_ID;
+    const previousModel = process.env.BROWSERBASE_STAGEHAND_MODEL;
+    process.env.BROWSERBASE_API_KEY = 'bb_test';
+    process.env.BROWSERBASE_PROJECT_ID = 'project_1';
+    delete process.env.BROWSERBASE_STAGEHAND_MODEL;
 
-    await service.createStagehand('session_1');
+    try {
+      await service.createStagehand('session_1');
+    } finally {
+      for (const [name, value] of [
+        ['BROWSERBASE_API_KEY', previousApiKey],
+        ['BROWSERBASE_PROJECT_ID', previousProjectId],
+        ['BROWSERBASE_STAGEHAND_MODEL', previousModel],
+      ] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
 
-    // env:'LOCAL' + cdpUrl attaches over CDP and avoids Stagehand's own
-    // bb.sessions.retrieve (the "Premature close" source).
     expect(StagehandCtor).toHaveBeenCalledWith(
       expect.objectContaining({
-        env: 'LOCAL',
-        localBrowserLaunchOptions: { cdpUrl: 'wss://connect.browserbase.test/s1' },
+        env: 'BROWSERBASE',
+        apiKey: 'bb_test',
+        projectId: 'project_1',
+        browserbaseSessionID: 'session_1',
+        keepAlive: true,
+        model: 'google/gemini-3-flash-preview',
+      }),
+    );
+    expect(StagehandCtor).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: expect.objectContaining({ apiKey: expect.any(String) }),
       }),
     );
   });
@@ -314,7 +330,8 @@ describe('BrowserbaseSessionService', () => {
       service.navigateToUrl('session_1', 'https://github.com'),
     ).resolves.toEqual({
       success: false,
-      error: 'Browserbase is temporarily unavailable. Please retry in a moment.',
+      error:
+        'Browserbase is temporarily unavailable. Please retry in a moment.',
     });
   });
 });
