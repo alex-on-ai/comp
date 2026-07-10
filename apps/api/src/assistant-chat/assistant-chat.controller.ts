@@ -19,7 +19,6 @@ import {
   ApiSecurity,
   ApiTags,
 } from '@nestjs/swagger';
-import { openai } from '@ai-sdk/openai';
 import {
   streamText,
   convertToModelMessages,
@@ -42,6 +41,10 @@ import { RolesService } from '../roles/roles.service';
 import { ASSISTANT_OPENAI_PROVIDER_OPTIONS } from './openai-options';
 import { getAITelemetry } from '../inference-tracing';
 import { resolveAssistantChatContext } from './assistant-chat-context';
+import {
+  assistantLanguageModel,
+  isAssistantAiConfigured,
+} from './assistant-chat-model';
 
 @ApiTags('Assistant Chat')
 @Controller({ path: 'assistant-chat', version: '1' })
@@ -80,7 +83,7 @@ export class AssistantChatController {
   ) {
     // @Res() bypasses NestJS exception filters, so we must handle errors manually
     try {
-      if (!process.env.OPENAI_API_KEY) {
+      if (!isAssistantAiConfigured()) {
         res
           .status(HttpStatus.SERVICE_UNAVAILABLE)
           .json({ message: 'AI service not configured' });
@@ -121,7 +124,7 @@ Important:
 `;
 
       const result = streamText({
-        model: openai('gpt-5'),
+        model: assistantLanguageModel('gpt-5'),
         system: systemPrompt,
         messages: await convertToModelMessages(messages),
         tools,
