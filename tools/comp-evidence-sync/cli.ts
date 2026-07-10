@@ -8,7 +8,11 @@ import { loadConfig } from './config';
 import { applySyncPlan } from './executor';
 import { buildSyncPlan } from './planner';
 import { assertApprovedContentIsSafe } from './safety';
-import { buildRepositoryManifest, readApprovedGitFile } from './sources';
+import {
+  buildRepositoryContentArtifacts,
+  buildRepositoryManifest,
+  readApprovedGitFile,
+} from './sources';
 import type { SyncPlan } from './types';
 import { loadApprovedWorkItems } from './work-items';
 
@@ -61,7 +65,18 @@ async function main(): Promise<void> {
   ]);
   const artifacts = [
     ...config.approvedGitFiles.map(readApprovedGitFile),
-    ...config.repositories.map(buildRepositoryManifest),
+    ...config.repositories.flatMap((repository) => [
+      buildRepositoryManifest(repository),
+      ...(repository.contentSync?.enabled
+        ? buildRepositoryContentArtifacts({
+            ...repository.contentSync,
+            repositoryPath: repository.repositoryPath,
+            ref: repository.ref,
+            allowedEmailDomains: config.safety.allowedEmailDomains,
+            ...(repository.sourceUrl && { sourceUrl: repository.sourceUrl }),
+          })
+        : []),
+    ]),
     ...(config.azure ? [buildAzurePostureArtifact(config.azure)] : []),
   ];
 
@@ -92,7 +107,14 @@ async function main(): Promise<void> {
   if (!process.argv.includes('--yes')) {
     throw new Error('Apply requires --yes after reviewing the plan');
   }
-  const result = await applySyncPlan({ plan, writer: client });
+  const result = await applySyncPlan({
+    plan,
+    writer: client,
+    documentConcurrency: 4,
+    onDocumentProgress: ({ completed, total, action }) => {
+      console.log(`[${completed}/${total}] ${action.kind} ${action.sourceKey}`);
+    },
+  });
   console.log('');
   console.log(`Applied: ${JSON.stringify(result)}`);
 }

@@ -3,14 +3,17 @@
 Synchronizes explicitly approved, PHI-free compliance work into a self-hosted
 Comp organization.
 
-The connector supports four controlled inputs:
+The connector supports five controlled inputs:
 
 - Azure DevOps work items become traceable Comp tasks. Azure DevOps remains the
   source of truth; stable markers make reruns update instead of duplicate.
 - Approved Git/wiki files are pinned to a ref and SHA-256 review hash. Changed
   content is blocked until the configured hash is intentionally updated.
-- Repository evidence contains commit metadata and allowlisted file paths only,
-  never source-file contents.
+- Repository manifests contain commit metadata and allowlisted file paths.
+- Optional repository-content sync indexes tracked text from a pinned ref. It
+  applies configured path and size limits, blocks files reported by Gitleaks,
+  applies a second secret/patient-data scan, and records every included or
+  skipped candidate in a content-index document.
 - Azure evidence contains resource inventory and explicitly selected security
   settings only. It excludes logs, secrets, resource contents, and patient data.
 
@@ -22,6 +25,13 @@ when an owned document is still pending or failed.
 
 Copy `config.example.json` outside the repository and fill in the approved
 sources. Keep API keys and Azure DevOps PATs out of JSON.
+
+`repositories[].contentSync` is opt-in. `includePathSuffixes` can cover the
+repository's normal source and documentation formats, while
+`excludePathPatterns` should omit generated output, dependency trees, fixture
+data, local settings, and environment/config files that may contain credentials.
+The connector reads the exact configured Git ref, not uncommitted working-tree
+content. Keep `secretScan` set to `gitleaks` for real repositories.
 
 For work items, `azure-devops-rest` supports an Azure DevOps PAT with Work Items
 Read permission. A pre-reviewed local JSON snapshot can be used instead:
