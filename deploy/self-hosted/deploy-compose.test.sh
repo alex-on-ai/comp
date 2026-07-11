@@ -60,6 +60,23 @@ EOF
 
 diff -u "$temp_dir/expected-curl-success.log" "$CURL_LOG"
 
+sequential_log="$temp_dir/sequential.log"
+export DOCKER_LOG="$sequential_log"
+
+COMPOSE_BUILD_SEQUENTIAL=true "$deploy_script" app portal >/dev/null
+
+cat > "$temp_dir/expected-sequential.log" <<'EOF'
+compose build migrator
+compose build app
+compose build portal
+compose run --rm migrator
+compose up -d --wait --wait-timeout 300 app portal
+builder prune --all --force
+image prune --all --force
+EOF
+
+diff -u "$temp_dir/expected-sequential.log" "$sequential_log"
+
 failure_log="$temp_dir/failure.log"
 export DOCKER_LOG="$failure_log"
 
