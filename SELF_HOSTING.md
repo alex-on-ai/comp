@@ -72,6 +72,9 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml \
 When `POST_DEPLOY_HEALTHCHECK_URLS` is set, every URL must respond successfully
 before cleanup runs.
 
+Set `COMPOSE_BUILD_SEQUENTIAL=true` on memory-constrained hosts to build one
+service at a time.
+
 ### Knowledge-base processing without a second Trigger.dev project
 
 Small self-hosted installations can process uploaded knowledge documents in the
