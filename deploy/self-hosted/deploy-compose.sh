@@ -4,6 +4,7 @@ set -euo pipefail
 
 wait_timeout="${COMPOSE_WAIT_TIMEOUT_SECONDS:-300}"
 run_seeder="${RUN_SEEDER:-false}"
+healthcheck_urls="${POST_DEPLOY_HEALTHCHECK_URLS:-}"
 
 case "$run_seeder" in
   true | false) ;;
@@ -42,6 +43,22 @@ docker compose up \
   --wait \
   --wait-timeout "$wait_timeout" \
   "${services[@]}"
+
+if [[ -n "$healthcheck_urls" ]]; then
+  read -r -a urls <<< "$healthcheck_urls"
+  for url in "${urls[@]}"; do
+    echo "Verifying $url..."
+    curl \
+      --fail \
+      --silent \
+      --show-error \
+      --retry 12 \
+      --retry-delay 5 \
+      --retry-all-errors \
+      --max-time 15 \
+      "$url" >/dev/null
+  done
+fi
 
 echo "Deployment is healthy. Removing unused build artifacts..."
 docker builder prune --all --force
