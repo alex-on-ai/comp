@@ -130,36 +130,29 @@ export BETTER_AUTH_URL="https://app.yourdomain.com"
 export BETTER_AUTH_URL_PORTAL="https://portal.yourdomain.com"
 ```
 
-### 3. Build Images
+### 3. Deploy Services
 
 ```bash
-docker compose build --no-cache
+RUN_SEEDER=true ./deploy/self-hosted/deploy-compose.sh
 ```
 
-### 4. Run Migrations & Seed
+The deploy helper builds the images, applies migrations, optionally seeds
+reference data, starts the services, and waits for their health checks. After a
+healthy deployment, it removes unused Docker build cache and images. It never
+prunes Docker volumes or containers.
+
+For later deployments, omit `RUN_SEEDER=true`. Pass service names when a
+Compose override adds more long-running services:
 
 ```bash
-docker compose run --rm migrator
-docker compose run --rm seeder
+COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml \
+  ./deploy/self-hosted/deploy-compose.sh api app portal
 ```
 
 <Info>
 **migrator** runs `prisma migrate deploy` — safe to run repeatedly.  
 **seeder** upserts reference data (frameworks, controls) — idempotent.
 </Info>
-
-### 5. Start Services
-
-```bash
-docker compose up -d app portal
-```
-
-### 6. Verify Health
-
-```bash
-curl -s http://localhost:3000/api/health
-curl -s http://localhost:3002/
-```
 
 ## Deploy Trigger.dev Tasks
 
