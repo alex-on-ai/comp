@@ -53,15 +53,19 @@ cp apps/portal/.env.example apps/portal/.env
 export BETTER_AUTH_URL="https://app.yourdomain.com"
 export BETTER_AUTH_URL_PORTAL="https://portal.yourdomain.com"
 
-# 3. Build
-docker compose build --no-cache
+# 3. Build, migrate, seed, start, and clean unused build artifacts
+RUN_SEEDER=true ./deploy/self-hosted/deploy-compose.sh
+```
 
-# 4. Migrate & seed
-docker compose run --rm migrator
-docker compose run --rm seeder
+For later deployments, omit `RUN_SEEDER=true`. The helper waits for service
+health checks before pruning unused Docker build cache and images. It never
+prunes Docker volumes or containers.
 
-# 5. Start
-docker compose up -d app portal
+Pass service names when an override adds more long-running services:
+
+```bash
+COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml \
+  ./deploy/self-hosted/deploy-compose.sh api app portal
 ```
 
 ### Knowledge-base processing without a second Trigger.dev project
