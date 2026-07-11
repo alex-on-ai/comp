@@ -65,8 +65,12 @@ Pass service names when an override adds more long-running services:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml \
+  POST_DEPLOY_HEALTHCHECK_URLS="https://api.yourdomain.com/api/health https://app.yourdomain.com/api/health" \
   ./deploy/self-hosted/deploy-compose.sh api app portal
 ```
+
+When `POST_DEPLOY_HEALTHCHECK_URLS` is set, every URL must respond successfully
+before cleanup runs.
 
 ### Knowledge-base processing without a second Trigger.dev project
 
